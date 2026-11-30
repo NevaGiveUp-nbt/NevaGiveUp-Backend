@@ -207,11 +207,11 @@ export class LessonAccessService {
     if (isAdmin) {
       return lesson;
     }
-    if (lesson.isPreview) {
-      throw new ForbiddenException(
-        'Không thể tải tài nguyên của bài giảng cho phép xem trước',
-      );
-    }
+    // if (lesson.isPreview) {
+    //   throw new ForbiddenException(
+    //     'Không thể tải tài nguyên của bài giảng cho phép xem trước',
+    //   );
+    // }
 
     const enrollment = await this.prisma.enrollment.findUnique({
       where: {

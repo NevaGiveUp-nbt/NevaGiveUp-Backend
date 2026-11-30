@@ -7,7 +7,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { StorageService } from '@/storage/storage.service';
 import { LessonAccessService } from '@/modules/lessons/lessons-access.service';
 import { AuthorizationService } from '@/authorization/authorization.service';
-import { CourseStatus, EnrollmentStatus } from '@prisma/client';
+import { CourseStatus, EnrollmentStatus, Prisma } from '@prisma/client';
 
 @Injectable()
 export class LearningService {
@@ -16,7 +16,7 @@ export class LearningService {
     private readonly storageService: StorageService,
     private readonly lessonAccessService: LessonAccessService,
     private readonly authorizationService: AuthorizationService,
-  ) {}
+  ) { }
 
   // ═══════════════════════════════════════════════════════
   //  API 1: Kiểm tra Enrollment Status
@@ -272,7 +272,7 @@ export class LearningService {
 
     //cộng dồn số lesson đã hoàn thành (ví dụ 7/10)
     const totalLessons = sections.reduce(
-      (sum, s) => sum + s.lessons.filter((l) => l.isCompleted).length,
+      (sum, s) => sum + s.lessons.length,
       0,
     );
     const completedLessons = completedSet.size;
@@ -571,33 +571,16 @@ export class LearningService {
   //  API 7: Recalculate Progress
   // ═══════════════════════════════════════════════════════
   async recalculateProgress(userId: string, courseId: string) {
-    // Validate enrollment
-    const enrollment = await this.lessonAccessService.assertEnrollment(
-      userId,
-      courseId,
-    );
+    await this.lessonAccessService.assertEnrollment(userId, courseId);
 
     const { progress, completedLessons, totalLessons, newStatus } =
-      await this.calculateCourseProgress(userId, courseId, enrollment.status);
-
-    // Cập nhật enrollment
-    const updated = await this.prisma.enrollment.update({
-      where: {
-        userId_courseId: { userId, courseId },
-      },
-      data: {
-        progress,
-        status: newStatus,
-      },
-      select: {
-        status: true,
-        progress: true,
-      },
-    });
+      await this.runProgressTransaction((tx) =>
+        this.updateCourseProgress(userId, courseId, tx),
+      );
 
     return {
-      progress: updated.progress,
-      status: updated.status,
+      progress,
+      status: newStatus,
       completedLessons,
       totalLessons,
     };
@@ -645,51 +628,51 @@ export class LearningService {
       );
     }
 
-    // Upsert LessonProgress
-    const lessonProgress = await this.prisma.lessonProgress.upsert({
-      where: {
+    return this.runProgressTransaction(async (tx) => {
+      const prevEnrollment = await tx.enrollment.findUniqueOrThrow({
+        where:{
+          userId_courseId:{ userId, courseId: course.id}
+        },
+        select:{
+          status:true
+        }
+      })
+      const where = {
         userId_lessonId: { userId, lessonId: lesson.id },
-      },
-      create: {
-        userId,
+      };
+      const select = { isCompleted: true, completedAt: true } as const;
+      const existingProgress = await tx.lessonProgress.findUnique({
+        where,
+        select,
+      });
+      const completion = { isCompleted: true, completedAt: new Date() };
+      const lessonProgress = existingProgress?.isCompleted
+        ? existingProgress
+        : await tx.lessonProgress.upsert({
+            where,
+            create: { userId, lessonId: lesson.id, ...completion },
+            update: completion,
+            select,
+          });
+
+      const { progress, completedLessons, totalLessons, newStatus } =
+        await this.updateCourseProgress(userId, course.id, tx);
+      
+      const justCompleted = prevEnrollment.status !== EnrollmentStatus.COMPLETED && newStatus === EnrollmentStatus.COMPLETED
+
+      return {
         lessonId: lesson.id,
-        isCompleted: true,
-        completedAt: new Date(),
-      },
-      update: {
-        isCompleted: true,
-        completedAt: new Date(),
-      },
-      select: {
-        isCompleted: true,
-        completedAt: true,
-      },
+        isCompleted: lessonProgress.isCompleted,
+        completedAt: lessonProgress.completedAt,
+        courseProgress: {
+          progress,
+          status: newStatus,
+          completedLessons,
+          totalLessons,
+          justCompleted
+        },
+      };
     });
-    // Recalculate progress & auto-transition status
-    const { progress, completedLessons, totalLessons, newStatus } =
-      await this.calculateCourseProgress(userId, course.id);
-
-    await this.prisma.enrollment.update({
-      where: {
-        userId_courseId: { userId, courseId: course.id },
-      },
-      data: {
-        progress,
-        status: newStatus,
-      },
-    });
-
-    return {
-      lessonId: lesson.id,
-      isCompleted: lessonProgress.isCompleted,
-      completedAt: lessonProgress.completedAt,
-      courseProgress: {
-        progress,
-        status: newStatus,
-        completedLessons,
-        totalLessons,
-      },
-    };
   }
 
   // ═══════════════════════════════════════════════════════
@@ -735,27 +718,14 @@ export class LearningService {
       );
     }
 
-    // Bỏ đánh dấu hoàn thành
-    await this.prisma.lessonProgress.updateMany({
-      where: { userId, lessonId: lesson.id },
-      data: {
-        isCompleted: false,
-      },
-    });
-
-    // Recalculate progress & auto-transition status
     const { progress, completedLessons, totalLessons, newStatus } =
-      await this.calculateCourseProgress(userId, course.id);
-
-    await this.prisma.enrollment.update({
-      where: {
-        userId_courseId: { userId, courseId: course.id },
-      },
-      data: {
-        progress,
-        status: newStatus,
-      },
-    });
+      await this.runProgressTransaction(async (tx) => {
+        await tx.lessonProgress.updateMany({
+          where: { userId, lessonId: lesson.id },
+          data: { isCompleted: false, completedAt: null },
+        });
+        return this.updateCourseProgress(userId, course.id, tx);
+      });
 
     return {
       lessonId: lesson.id,
@@ -770,15 +740,36 @@ export class LearningService {
   }
 
   // ═══════════════════════════════════════════════════════
-  //  Helper: Tính progress + auto-transition status
+  //  Helpers: Giao dịch và cập nhật tiến độ khóa học
   // ═══════════════════════════════════════════════════════
-  private async calculateCourseProgress(
+  private async runProgressTransaction<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const maxAttempts = 3;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(operation, {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        });
+      } catch (error) {
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== 'P2034' ||
+          attempt === maxAttempts
+        ) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  private async updateCourseProgress(
     userId: string,
     courseId: string,
-    currentStatus?: EnrollmentStatus,
+    tx: Prisma.TransactionClient,
   ) {
     // Đếm tổng lessons trong course
-    const totalLessons = await this.prisma.lesson.count({
+    const totalLessons = await tx.lesson.count({
       where: {
         deletedAt: null,
         section: {
@@ -789,7 +780,7 @@ export class LearningService {
     });
 
     // Đếm lessons đã hoàn thành
-    const completedLessons = await this.prisma.lessonProgress.count({
+    const completedLessons = await tx.lessonProgress.count({
       where: {
         userId,
         isCompleted: true,
@@ -817,6 +808,11 @@ export class LearningService {
     } else {
       newStatus = EnrollmentStatus.ENROLLED;
     }
+
+    await tx.enrollment.update({
+      where: { userId_courseId: { userId, courseId } },
+      data: { progress, status: newStatus },
+    });
 
     return { progress, completedLessons, totalLessons, newStatus };
   }
@@ -847,6 +843,7 @@ export class LearningService {
           userId,
           lessonId: lesson.id,
           lastPositionSeconds: safePosition,
+          isCompleted: false //khi lần đầu tạo progress mặc định phải chưa hoàn thành
         },
         update: { lastPositionSeconds: safePosition },
         select: { lessonId: true },

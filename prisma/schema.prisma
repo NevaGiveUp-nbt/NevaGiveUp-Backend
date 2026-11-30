@@ -50,6 +50,7 @@ model User {
   roles              UserRole[]
   wishlists          Wishlist[]
   interactions       Interaction[]
+  notes              Note[]
   approvedCourses    Course[]         @relation("CourseApprovedBy")
   deletedCourses     Course[]         @relation("CourseDeletedBy")
 
@@ -205,6 +206,7 @@ model Course {
   sections           Section[]
   wishlists          Wishlist[]
   tags               Tag[]              @relation("CourseToTag")
+  notes              Note[]
   courseDescription  CourseDescription?
   approvedBy         User?              @relation("CourseApprovedBy", fields: [approvedById], references: [id])
   deletedBy          User?              @relation("CourseDeletedBy", fields: [deletedById], references: [id])
@@ -238,15 +240,15 @@ model CourseDescription {
 }
 
 model Enrollment {
-  id        String           @id @default(uuid())
-  userId    String
-  courseId  String
+  id           String           @id @default(uuid())
+  userId       String
+  courseId     String
   lastLessonId Int?
-  orderId   Int?
-  status    EnrollmentStatus @default(ENROLLED)
-  progress  Float            @default(0)
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  orderId      Int?
+  status       EnrollmentStatus @default(ENROLLED)
+  progress     Float            @default(0)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -294,6 +296,7 @@ model Lesson {
   section             Section           @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   lessonProgress      LessonProgress[]
   resources           LessonResource[]
+  notes               Note[]
 }
 
 //tài nguyên của bài giảng của khóa học (docx, pdf, ...)
@@ -313,16 +316,35 @@ model LessonResource {
 }
 
 model LessonProgress {
-  id          String   @id @default(uuid())
-  userId      String
-  lessonId    Int
-  lastPositionSeconds Int      @default(0)
-  isCompleted Boolean  @default(true)
-  completedAt DateTime @default(now())
-  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                  String    @id @default(uuid())
+  userId              String
+  lessonId            Int
+  lastPositionSeconds Int       @default(0)
+  isCompleted         Boolean   @default(false)
+  completedAt         DateTime?
+  lesson              Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, lessonId])
+}
+
+//note bài học hoặc note toàn khóa học
+model Note {
+  id             Int      @id @default(autoincrement())
+  content        String   @db.Text
+  videoTimestamp Int?
+  courseId       String
+  lessonId       Int?
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([userId, courseId, createdAt])
+  @@index([userId, lessonId])
 }
 
 model Wishlist {
