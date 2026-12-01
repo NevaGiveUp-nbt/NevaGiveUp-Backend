@@ -53,6 +53,7 @@ model User {
   notes              Note[]
   approvedCourses    Course[]         @relation("CourseApprovedBy")
   deletedCourses     Course[]         @relation("CourseDeletedBy")
+  coursePlaylists    CoursePlaylist[]
 
   @@index([status])
   @@index([isActive])
@@ -250,9 +251,10 @@ model Enrollment {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  order  Order? @relation(fields: [orderId], references: [id])
+  course        Course               @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order         Order?               @relation(fields: [orderId], references: [id])
+  playlistItems CoursePlaylistItem[]
 
   @@unique([userId, courseId])
   @@index([courseId])
@@ -345,6 +347,35 @@ model Note {
 
   @@index([userId, courseId, createdAt])
   @@index([userId, lessonId])
+}
+
+model CoursePlaylist {
+  id                String   @id @default(uuid())
+  userId            String
+  title             String   @db.VarChar(120)
+  description       String?
+  thumbnail         String?
+  thumbnailPublicId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CoursePlaylistItem[]
+
+  @@index([userId, updatedAt, id])
+}
+
+model CoursePlaylistItem {
+  playlistId   String
+  enrollmentId String
+  addedAt      DateTime @default(now())
+
+  playlist   CoursePlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  enrollment Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@id([playlistId, enrollmentId])
+  @@index([enrollmentId])
+  @@index([playlistId, addedAt, enrollmentId])
 }
 
 model Wishlist {

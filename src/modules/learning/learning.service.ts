@@ -58,11 +58,17 @@ export class LearningService {
     page: number,
     limit: number,
     status?: EnrollmentStatus,
+    search?: string,
   ) {
-    const where: any = { userId };
-
-    if (status) {
-      where.status = status;
+    const where: Prisma.EnrollmentWhereInput = { userId, status };
+    const keyword = search?.trim();
+    if (keyword) {
+      where.course = {
+        OR: [
+          { title: { contains: keyword, mode: 'insensitive' } },
+          { instructor: { name: { contains: keyword, mode: 'insensitive' } } },
+        ],
+      };
     }
 
     const [enrollments, totalItems] = await Promise.all([

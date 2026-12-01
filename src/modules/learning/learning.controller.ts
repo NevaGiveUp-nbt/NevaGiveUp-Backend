@@ -46,6 +46,7 @@ export class LearningController {
       query.page ?? 1,
       query.limit ?? 10,
       query.status,
+      query.search,
     );
   }
 
