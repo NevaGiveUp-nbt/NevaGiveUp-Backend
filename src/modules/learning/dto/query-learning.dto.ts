@@ -1,5 +1,5 @@
-import { IsEnum, IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { IsEnum, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
 import { EnrollmentStatus } from '@prisma/client';
 export class QueryEnrolledCourseDto {
   @Type(() => Number)
@@ -16,5 +16,9 @@ export class QueryEnrolledCourseDto {
   @IsEnum(EnrollmentStatus, {
     message: 'Trạng thái phải thuộc: ENROLLED, IN_PROGRESS, COMPLETED',
   })
-  status?: EnrollmentStatus = EnrollmentStatus.ENROLLED;
+  status?: EnrollmentStatus;
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
 }

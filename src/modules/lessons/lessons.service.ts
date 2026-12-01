@@ -464,10 +464,11 @@ export class LessonsService {
   // ---- ORDER -----
   async reorder(userId: string, dto: ReorderLessonsDto) {
     const section = await this.prisma.section.findUnique({
-      where: { id: dto.sectionId },
+      where: { id: dto.sectionId, deletedAt: null },
       include: {
         course: true,
         lessons: {
+          where: { deletedAt: null },
           select: {
             id: true
           }
