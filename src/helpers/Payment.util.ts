@@ -11,7 +11,7 @@ export const generateOrderNumber = (): string => {
 };
 
 export const generatePaymentCode = async (
-  prisma: PrismaService,
+  prisma: Pick<Prisma.TransactionClient, 'payment'>, //pick là giới hạn helper chỉ cần truy cập payment
 ): Promise<string> => {
   let paymentCode: string;
 
