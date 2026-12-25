@@ -1,6 +1,11 @@
-import { IsUUID } from 'class-validator';
+import { IsDefined, IsUUID } from 'class-validator';
 
 export class CreateOrderDto {
-  @IsUUID()
+  @IsDefined({
+    message: 'Vui lòng cung cấp mã khóa học',
+  })
+  @IsUUID('4', {
+    message: 'Mã khóa học không hợp lệ',
+  })
   courseId!: string;
 }

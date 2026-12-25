@@ -54,6 +54,7 @@ model User {
   approvedCourses    Course[]         @relation("CourseApprovedBy")
   deletedCourses     Course[]         @relation("CourseDeletedBy")
   coursePlaylists    CoursePlaylist[]
+  cart               Cart?
 
   @@index([status])
   @@index([isActive])
@@ -211,6 +212,7 @@ model Course {
   courseDescription  CourseDescription?
   approvedBy         User?              @relation("CourseApprovedBy", fields: [approvedById], references: [id])
   deletedBy          User?              @relation("CourseDeletedBy", fields: [deletedById], references: [id])
+  cartItems          CartItem[]
 
   @@index([instructorId])
   @@index([categoryId])
@@ -388,6 +390,30 @@ model Wishlist {
   user      User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, courseId])
+}
+
+model Cart {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+}
+
+model CartItem {
+  id              String   @id @default(uuid())
+  cartId          String
+  courseId        String
+  priceAtAddition Decimal  @db.Decimal(12, 2) //trường này dành cho trường hợp giá khóa học thay đổi sau khi user thêm vào giỏ hàng
+  createdAt       DateTime @default(now())
+
+  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, courseId])
+  @@index([courseId])
 }
 
 model Order {
