@@ -12,10 +12,12 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { CurrentUser } from '@/decorator/current-user.decorator';
 import type { AuthUser } from '@/auth/interfaces/auth-user.interface';
+import { ResponseMessage } from '@/decorator/responseMessage.decorator';
+import { CheckoutCartDto } from './dto/checkout-cart.dto';
 
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(private readonly ordersService: OrdersService) { }
 
   @Post()
   async create(
@@ -43,5 +45,14 @@ export class OrdersController {
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.ordersService.remove(+id);
+  }
+
+  @Post('checkout')
+  @ResponseMessage('Tạo đơn hàng từ giỏ hàng thành công')
+  checkout(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CheckoutCartDto,
+  ) {
+    return this.ordersService.checkout(user.id, dto);
   }
 }

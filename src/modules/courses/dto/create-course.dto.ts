@@ -13,6 +13,7 @@ import {
   Max,
   IsArray,
   IsUrl,
+  IsInt,
 } from 'class-validator';
 import { MinLines } from './min-lines.validator';
 
@@ -46,16 +47,30 @@ export class CreateCourseDto {
     value !== '' && value !== undefined && value !== null ? Number(value) : 0,
   )
   @IsOptional()
-  @IsNumber({}, { message: 'Giá phải là số' })
-  @Min(0, { message: 'Giá phải lớn hơn hoặc bằng 0' })
+  @IsInt({
+    message: 'Giá gốc phải là số nguyên đồng',
+  })
+  @Min(0, {
+    message: 'Giá gốc không được nhỏ hơn 0',
+  })
+  @Max(9_999_999_999, {
+    message: 'Giá gốc vượt giới hạn cho phép',
+  })
   price!: number;
 
   @Transform(({ value }) =>
     value !== '' && value !== undefined && value !== null ? Number(value) : 0,
   )
   @IsOptional()
-  @IsNumber({}, { message: 'Giá giảm phải là số' })
-  @Min(0, { message: 'Giá giảm phải lớn hơn hoặc bằng 0' })
+  @IsInt({
+    message: 'Giá bán sau giảm phải là số nguyên đồng',
+  })
+  @Min(0, {
+    message: 'Giá bán sau giảm không được nhỏ hơn 0',
+  })
+  @Max(9_999_999_999, { //Decimal @db.Decimal(12, 2)
+    message: 'Giá bán sau giảm vượt giới hạn cho phép',
+  })
   discount!: number;
 
   @IsArray({ message: 'Tags phải là một mảng' })

@@ -39,7 +39,7 @@ export class CoursesService {
     private readonly cleanupService: CleanupService,
     private readonly courseValidationService: CourseValidationService,
     private mailService: MailService,
-  ) {}
+  ) { }
 
   async create(createCourseDto: CreateCourseDto) {
     try {
@@ -54,13 +54,14 @@ export class CoursesService {
 
       //paid
       if (createCourseDto.courseType === CourseType.PAID) {
-        if (createCourseDto.price <= 0) {
-          throw new BadRequestException(
-            'Khóa học trả phí phải có giá lớn hơn 0',
-          );
+        const price = createCourseDto.price;
+        const discount = createCourseDto.discount ?? 0;
+
+        if (!Number.isInteger(price) || price <= 0) {
+          throw new BadRequestException("Khóa học trả phí phải có giá lớn hơn 0")
         }
-        if (createCourseDto.discount > createCourseDto.price) {
-          throw new BadRequestException('Giá giảm không được lớn hơn giá gốc');
+        if (!Number.isInteger(discount) || discount < 0 || discount > price) {
+          throw new BadRequestException("Giá bán sau giảm không hợp lệ")
         }
       }
       //generate slug
@@ -260,12 +261,12 @@ export class CoursesService {
         status && status !== 'ALL'
           ? status
           : {
-              in: [
-                CourseStatus.PENDING,
-                CourseStatus.PUBLISHED,
-                CourseStatus.REJECTED,
-              ],
-            },
+            in: [
+              CourseStatus.PENDING,
+              CourseStatus.PUBLISHED,
+              CourseStatus.REJECTED,
+            ],
+          },
     };
 
     const skip = (page - 1) * limit;
@@ -658,13 +659,13 @@ export class CoursesService {
       }
 
       if (effectiveCourseType === CourseType.PAID) {
-        if (Number(finalPrice) <= 0) {
+        if (!Number.isInteger(finalPrice) || finalPrice <= 0) {
           throw new BadRequestException(
             'Khóa học trả phí phải có giá lớn hơn 0',
           );
         }
-        if (Number(finalDiscount) > Number(finalPrice)) {
-          throw new BadRequestException('Giá giảm không được lớn hơn giá gốc');
+        if (!Number.isInteger(finalDiscount) || finalDiscount < 0 || finalDiscount > finalPrice) {
+          throw new BadRequestException('Giá bán sau giảm không hợp lệ');
         }
       }
       let slug = course.slug;
@@ -1282,10 +1283,10 @@ export class CoursesService {
 
       ...(parsedRating !== null &&
         !Number.isNaN(parsedRating) && {
-          averageRating: {
-            gte: parsedRating,
-          },
-        }),
+        averageRating: {
+          gte: parsedRating,
+        },
+      }),
 
       ...(tagValues.length > 0 && {
         tags: {
@@ -1336,10 +1337,10 @@ export class CoursesService {
 
       ...(parsedRating !== null &&
         !Number.isNaN(parsedRating) && {
-          averageRating: {
-            gte: parsedRating,
-          },
-        }),
+        averageRating: {
+          gte: parsedRating,
+        },
+      }),
 
       ...(tagValues.length > 0 && {
         tags: {
@@ -1381,10 +1382,10 @@ export class CoursesService {
 
       ...(parsedRating !== null &&
         !Number.isNaN(parsedRating) && {
-          averageRating: {
-            gte: parsedRating,
-          },
-        }),
+        averageRating: {
+          gte: parsedRating,
+        },
+      }),
 
       ...(tagValues.length > 0 && {
         tags: {

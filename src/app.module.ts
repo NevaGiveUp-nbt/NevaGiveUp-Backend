@@ -38,6 +38,7 @@ import { PaymentModule } from './modules/payment/payment.module';
 import { LearningModule } from './modules/learning/learning.module';
 import { EnrollmentModule } from './modules/enrollment/enrollment.module';
 import { NotesModule } from './modules/notes/notes.module';
+import { CartModule } from './modules/cart/cart.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, expandVariables: true }),
@@ -71,6 +72,7 @@ import { NotesModule } from './modules/notes/notes.module';
     LearningModule,
     EnrollmentModule,
     NotesModule,
+    CartModule,
   ],
   controllers: [AppController],
   providers: [

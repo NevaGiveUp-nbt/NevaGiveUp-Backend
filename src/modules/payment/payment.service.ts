@@ -81,6 +81,10 @@ export class PaymentService {
         return null;
       }
 
+      if (order.currency === 'VND' && (!order.totalAmount.isInteger() || order.totalAmount.lessThanOrEqualTo(0))) {
+        throw new ConflictException("Số tiền thanh toán phải là số nguyên lớn hơn 0")
+      }
+
       //kiểm tra payment tồn tại
       const existingPayment = await tx.payment.findFirst({
         where: {
@@ -384,6 +388,18 @@ export class PaymentService {
         });
 
       }
+      //xoá các khóa học đã thanh toán khỏi giỏ hàng
+      const purchasedCourseIds = payment.order.orderItems.map((item) => item.courseId)
+      await tx.cartItem.deleteMany({
+        where: {
+          cart: {
+            userId: payment.order.userId
+          },
+          courseId: {
+            in: purchasedCourseIds
+          }
+        }
+      })
 
       //Đánh dấu giao dịch xử lý thành công
       await tx.paymentTransaction.update({
@@ -426,44 +442,69 @@ export class PaymentService {
           id: true,
           orderNumber: true,
           status: true,
+
+          subtotal: true,
+          discountAmount: true,
+          totalAmount: true,
+
+          orderItems: {
+            orderBy: {
+              id: "asc"
+            },
+            select: {
+              courseId: true,
+              originalPrice: true,
+              discountAmount: true,
+              finalPrice: true,
+
+              course: {
+                select: {
+                  title: true,
+                  slug: true,
+                  thumbnail: true
+                }
+              }
+            }
+          }
         },
       },
     } satisfies Prisma.PaymentSelect;
 
     const paymentWhere: Prisma.PaymentWhereInput = {
-      order:{
+      order: {
         orderNumber,
         userId
       }
     };
 
-    const paymentOrderBy: Prisma.PaymentOrderByWithRelationInput[] =[
-      {createdAt: 'desc'},
-      {id: 'desc'}
+    const paymentOrderBy: Prisma.PaymentOrderByWithRelationInput[] = [
+      { createdAt: 'desc' },
+      { id: 'desc' }
     ];
     const preferredPayment = await this.prisma.payment.findFirst({
       where: {
         ...paymentWhere,
-        OR:[
-          {status: PaymentStatus.PAID,
-            order:{
+        OR: [
+          {
+            status: PaymentStatus.PAID,
+            order: {
               status: OrderStatus.PAID
             }
           },
           {
             status: {
-              in:[
+              in: [
                 PaymentStatus.PENDING,
                 PaymentStatus.PROCESSING
               ]
             },
-            order:{
+            order: {
               status: OrderStatus.PENDING
             }
           },
           {
             status: PaymentStatus.REFUNDED,
-            order:{
+            order: {
               status: OrderStatus.REFUNDED
             }
           }
